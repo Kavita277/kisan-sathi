@@ -14,6 +14,7 @@ import {
   Search,
   Download,
   RefreshCw,
+  Loader2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -35,6 +36,7 @@ import {
 } from "@/components/ui/dialog"
 import { PageLayout } from "@/components/kisan-sathi/page-layout"
 import { motion, AnimatePresence } from "framer-motion"
+import { useAuth } from "@/lib/auth-context"
 
 type ApplicationStatus = "pending" | "under_review" | "approved" | "rejected"
 
@@ -51,57 +53,7 @@ interface Application {
   documents: { name: string; status: "verified" | "pending" | "rejected" }[]
 }
 
-const applications: Application[] = [
-  {
-    id: "KS-2026-00124",
-    schemeId: "pm-kisan",
-    schemeName: "PM-Kisan Samman Nidhi",
-    appliedDate: "March 5, 2026",
-    status: "approved",
-    benefit: "Rs 6,000/year",
-    lastUpdated: "March 10, 2026",
-    progress: 100,
-    documents: [
-      { name: "Aadhaar Card", status: "verified" },
-      { name: "Land Records", status: "verified" },
-      { name: "Bank Details", status: "verified" },
-    ],
-  },
-  {
-    id: "KS-2026-00156",
-    schemeId: "soil-health",
-    schemeName: "Soil Health Card Scheme",
-    appliedDate: "March 8, 2026",
-    status: "under_review",
-    benefit: "Free soil testing",
-    lastUpdated: "March 9, 2026",
-    nextStep: "Document verification in progress",
-    progress: 60,
-    documents: [
-      { name: "Aadhaar Card", status: "verified" },
-      { name: "Land Records", status: "pending" },
-      { name: "Contact Details", status: "verified" },
-    ],
-  },
-  {
-    id: "KS-2026-00189",
-    schemeId: "fasal-bima",
-    schemeName: "Pradhan Mantri Fasal Bima Yojana",
-    appliedDate: "March 10, 2026",
-    status: "pending",
-    benefit: "Crop insurance coverage",
-    lastUpdated: "March 10, 2026",
-    nextStep: "Waiting for review",
-    progress: 25,
-    documents: [
-      { name: "Aadhaar Card", status: "verified" },
-      { name: "Land Records", status: "pending" },
-      { name: "Crop Certificate", status: "pending" },
-    ],
-  },
-]
-
-const statusConfig: Record<ApplicationStatus, { label: string; color: string; bgColor: string; icon: typeof CheckCircle }> = {
+const statusConfig: Record<ApplicationStatus, { label: string; color: string; bgColor: string; icon: any }> = {
   pending: {
     label: "Pending",
     color: "text-[#4B5563]",
@@ -180,10 +132,39 @@ function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string
 }
 
 export default function AppliedSchemesPage() {
+  const { user } = useAuth()
+  const [dbApplications, setDbApplications] = useState<Application[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("all")
 
-  const filteredApplications = applications.filter((app) => {
+  useEffect(() => {
+    if (!user) return
+
+    fetch(`http://127.0.0.1:8000/applications/${user.id}`)
+      .then(res => res.json())
+      .then(data => {
+        const mapped = data.map((app: any) => ({
+          id: app.application_number,
+          schemeId: app.scheme_id.toString(),
+          schemeName: "Scheme ID: " + app.scheme_id,
+          appliedDate: new Date(app.submission_date).toLocaleDateString(),
+          status: app.status as ApplicationStatus,
+          benefit: app.subsidy_amount_approved ? `Rs ${app.subsidy_amount_approved}` : "TBD",
+          lastUpdated: new Date(app.updated_at).toLocaleDateString(),
+          progress: app.status === "approved" ? 100 : app.status === "under_review" ? 60 : 25,
+          documents: [],
+        }))
+        setDbApplications(mapped)
+        setIsLoading(false)
+      })
+      .catch(err => {
+        console.error(err)
+        setIsLoading(false)
+      })
+  }, [user])
+
+  const filteredApplications = dbApplications.filter((app) => {
     const matchesSearch =
       app.schemeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       app.id.toLowerCase().includes(searchQuery.toLowerCase())
@@ -192,11 +173,24 @@ export default function AppliedSchemesPage() {
   })
 
   const stats = [
-    { label: "Total Applications", value: applications.length, color: "text-[#1F2933]" },
-    { label: "Approved", value: applications.filter((a) => a.status === "approved").length, color: "text-[#2E7D32]" },
-    { label: "Under Review", value: applications.filter((a) => a.status === "under_review").length, color: "text-[#F37021]" },
-    { label: "Pending", value: applications.filter((a) => a.status === "pending").length, color: "text-[#4B5563]" },
+    { label: "Total Applications", value: dbApplications.length, color: "text-[#1F2933]" },
+    { label: "Approved", value: dbApplications.filter((a) => a.status === "approved").length, color: "text-[#2E7D32]" },
+    { label: "Under Review", value: dbApplications.filter((a) => a.status === "under_review").length, color: "text-[#F37021]" },
+    { label: "Pending", value: dbApplications.filter((a) => a.status === "pending").length, color: "text-[#4B5563]" },
   ]
+
+  if (!user) {
+    return (
+      <PageLayout>
+        <div className="max-w-5xl mx-auto py-20 px-4 text-center">
+            <h2 className="text-2xl font-bold mb-4">Please login to view your applications</h2>
+            <Link href="/auth">
+                <Button className="bg-[#2E7D32]">Login Now</Button>
+            </Link>
+        </div>
+      </PageLayout>
+    )
+  }
 
   return (
     <PageLayout>
@@ -293,191 +287,160 @@ export default function AppliedSchemesPage() {
           initial="initial"
           animate="animate"
         >
-          <AnimatePresence>
-            {filteredApplications.map((application, index) => {
-              const StatusIcon = statusConfig[application.status].icon
+          {isLoading ? (
+            <div className="text-center py-20">
+                <Loader2 className="h-10 w-10 animate-spin mx-auto text-[#2E7D32] mb-4" />
+                <p>Loading your applications...</p>
+            </div>
+          ) : (
+            <AnimatePresence>
+                {filteredApplications.map((application, index) => {
+                const config = statusConfig[application.status] || statusConfig.pending
+                const StatusIcon = config.icon
 
-              return (
-                <motion.div
-                  key={application.id}
-                  variants={fadeInUp}
-                  whileHover={{ y: -4 }}
-                  transition={{ duration: 0.3 }}
-                  layout
-                >
-                  <Card className="bg-white shadow-lg border-[#E5E7EB] hover:shadow-xl transition-all duration-300 overflow-hidden group">
-                    <div className={`h-1 ${
-                      application.status === "approved" ? "bg-gradient-to-r from-[#2E7D32] to-[#66BB6A]" :
-                      application.status === "under_review" ? "bg-gradient-to-r from-[#F37021] to-[#FFB74D]" :
-                      "bg-[#4B5563]"
-                    }`} />
-                    <CardContent className="pt-6">
-                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-3 flex-wrap">
-                            <h3 className="font-semibold text-[#1F2933] text-xl group-hover:text-[#2E7D32] transition-colors">
-                              {application.schemeName}
-                            </h3>
-                            <motion.div
-                              initial={{ scale: 0 }}
-                              animate={{ scale: 1 }}
-                              transition={{ type: "spring", delay: index * 0.1 }}
-                            >
-                              <Badge className={`${statusConfig[application.status].bgColor} ${statusConfig[application.status].color}`}>
-                                <StatusIcon className="h-3 w-3 mr-1" />
-                                {statusConfig[application.status].label}
-                              </Badge>
-                            </motion.div>
-                          </div>
-
-                          {/* Progress Bar */}
-                          <div className="mb-4">
-                            <div className="flex items-center justify-between text-sm mb-2">
-                              <span className="text-[#4B5563]">Application Progress</span>
-                              <span className="font-medium text-[#1F2933]">{application.progress}%</span>
-                            </div>
-                            <div className="h-2.5 bg-[#E5E7EB] rounded-full overflow-hidden">
-                              <motion.div
-                                className={`h-full rounded-full ${
-                                  application.status === "approved" ? "bg-gradient-to-r from-[#2E7D32] to-[#66BB6A]" :
-                                  application.status === "under_review" ? "bg-gradient-to-r from-[#F37021] to-[#FFB74D]" :
-                                  "bg-[#4B5563]"
-                                }`}
-                                initial={{ width: 0 }}
-                                animate={{ width: `${application.progress}%` }}
-                                transition={{ duration: 1, delay: index * 0.1, ease: "easeOut" }}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                            <div className="flex items-center gap-2 text-[#4B5563]">
-                              <FileText className="h-4 w-4" />
-                              <span>{application.id}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-[#4B5563]">
-                              <Calendar className="h-4 w-4" />
-                              <span>{application.appliedDate}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-[#2E7D32]">
-                              <IndianRupee className="h-4 w-4" />
-                              <span className="font-medium">{application.benefit}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-[#4B5563]">
-                              <RefreshCw className="h-4 w-4" />
-                              <span>{application.lastUpdated}</span>
-                            </div>
-                          </div>
-
-                          {application.nextStep && (
-                            <motion.div
-                              className="mt-4 p-3 bg-gradient-to-r from-[#F5F7F6] to-[#E8F5E9] rounded-xl border border-[#E5E7EB]"
-                              initial={{ opacity: 0, y: 5 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              transition={{ delay: 0.3 }}
-                            >
-                              <p className="text-sm text-[#4B5563]">
-                                <span className="font-semibold text-[#1F2933]">Next Step:</span> {application.nextStep}
-                              </p>
-                            </motion.div>
-                          )}
-                        </div>
-
-                        <div className="flex gap-2 shrink-0">
-                          <Dialog>
-                            <DialogTrigger asChild>
-                              <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="border-[#2E7D32] text-[#2E7D32] hover:bg-[#2E7D32] hover:text-white rounded-lg transition-all duration-300"
+                return (
+                    <motion.div
+                    key={application.id}
+                    variants={fadeInUp}
+                    whileHover={{ y: -4 }}
+                    transition={{ duration: 0.3 }}
+                    layout
+                    >
+                    <Card className="bg-white shadow-lg border-[#E5E7EB] hover:shadow-xl transition-all duration-300 overflow-hidden group">
+                        <div className={`h-1 ${
+                        application.status === "approved" ? "bg-gradient-to-r from-[#2E7D32] to-[#66BB6A]" :
+                        application.status === "under_review" ? "bg-gradient-to-r from-[#F37021] to-[#FFB74D]" :
+                        "bg-[#4B5563]"
+                        }`} />
+                        <CardContent className="pt-6">
+                        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                            <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-3 flex-wrap">
+                                <h3 className="font-semibold text-[#1F2933] text-xl group-hover:text-[#2E7D32] transition-colors">
+                                {application.schemeName}
+                                </h3>
+                                <motion.div
+                                initial={{ scale: 0 }}
+                                animate={{ scale: 1 }}
+                                transition={{ type: "spring", delay: index * 0.1 }}
                                 >
-                                  <Eye className="h-4 w-4 mr-1" />
-                                  Details
-                                </Button>
-                              </motion.div>
-                            </DialogTrigger>
-                            <DialogContent className="sm:max-w-lg">
-                              <DialogHeader>
-                                <DialogTitle className="text-xl">{application.schemeName}</DialogTitle>
-                              </DialogHeader>
-                              <motion.div
-                                className="space-y-6 pt-4"
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                              >
-                                <div className="grid grid-cols-2 gap-4">
-                                  <div>
-                                    <p className="text-sm text-[#4B5563]">Application ID</p>
-                                    <p className="font-medium">{application.id}</p>
-                                  </div>
-                                  <div>
-                                    <p className="text-sm text-[#4B5563]">Status</p>
-                                    <Badge className={`${statusConfig[application.status].bgColor} ${statusConfig[application.status].color}`}>
-                                      {statusConfig[application.status].label}
-                                    </Badge>
-                                  </div>
-                                  <div>
-                                    <p className="text-sm text-[#4B5563]">Applied Date</p>
-                                    <p className="font-medium">{application.appliedDate}</p>
-                                  </div>
-                                  <div>
-                                    <p className="text-sm text-[#4B5563]">Benefit</p>
-                                    <p className="font-medium text-[#2E7D32]">{application.benefit}</p>
-                                  </div>
-                                </div>
+                                <Badge className={`${config.bgColor} ${config.color}`}>
+                                    <StatusIcon className="h-3 w-3 mr-1" />
+                                    {config.label}
+                                </Badge>
+                                </motion.div>
+                            </div>
 
-                                <div>
-                                  <p className="text-sm text-[#4B5563] mb-3">Documents Status</p>
-                                  <div className="space-y-2">
-                                    {application.documents.map((doc, i) => (
-                                      <motion.div
-                                        key={doc.name}
-                                        className="flex items-center justify-between p-3 bg-[#F5F7F6] rounded-xl"
-                                        initial={{ opacity: 0, x: -10 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        transition={{ delay: i * 0.1 }}
-                                      >
-                                        <span className="text-sm">{doc.name}</span>
-                                        <Badge className={
-                                          doc.status === "verified" ? "bg-[#2E7D32]/10 text-[#2E7D32]" :
-                                          doc.status === "pending" ? "bg-[#F37021]/10 text-[#F37021]" :
-                                          "bg-red-100 text-red-600"
-                                        }>
-                                          {doc.status === "verified" && <CheckCircle className="h-3 w-3 mr-1" />}
-                                          {doc.status === "pending" && <Clock className="h-3 w-3 mr-1" />}
-                                          {doc.status.charAt(0).toUpperCase() + doc.status.slice(1)}
-                                        </Badge>
-                                      </motion.div>
-                                    ))}
-                                  </div>
+                            {/* Progress Bar */}
+                            <div className="mb-4">
+                                <div className="flex items-center justify-between text-sm mb-2">
+                                <span className="text-[#4B5563]">Application Progress</span>
+                                <span className="font-medium text-[#1F2933]">{application.progress}%</span>
                                 </div>
-                              </motion.div>
-                            </DialogContent>
-                          </Dialog>
-                          <Link href={`/scheme/${application.schemeId}`}>
-                            <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-[#4B5563] hover:text-[#2E7D32] hover:bg-[#2E7D32]/10 rounded-lg"
-                              >
-                                View Scheme
-                              </Button>
-                            </motion.div>
-                          </Link>
+                                <div className="h-2.5 bg-[#E5E7EB] rounded-full overflow-hidden">
+                                <motion.div
+                                    className={`h-full rounded-full ${
+                                    application.status === "approved" ? "bg-gradient-to-r from-[#2E7D32] to-[#66BB6A]" :
+                                    application.status === "under_review" ? "bg-gradient-to-r from-[#F37021] to-[#FFB74D]" :
+                                    "bg-[#4B5563]"
+                                    }`}
+                                    initial={{ width: 0 }}
+                                    animate={{ width: `${application.progress}%` }}
+                                    transition={{ duration: 1, delay: index * 0.1, ease: "easeOut" }}
+                                />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                <div className="flex items-center gap-2 text-[#4B5563]">
+                                <FileText className="h-4 w-4" />
+                                <span>{application.id}</span>
+                                </div>
+                                <div className="flex items-center gap-2 text-[#4B5563]">
+                                <Calendar className="h-4 w-4" />
+                                <span>{application.appliedDate}</span>
+                                </div>
+                                <div className="flex items-center gap-2 text-[#2E7D32]">
+                                <IndianRupee className="h-4 w-4" />
+                                <span className="font-medium">{application.benefit}</span>
+                                </div>
+                                <div className="flex items-center gap-2 text-[#4B5563]">
+                                <RefreshCw className="h-4 w-4" />
+                                <span>{application.lastUpdated}</span>
+                                </div>
+                            </div>
+                            </div>
+
+                            <div className="flex gap-2 shrink-0">
+                            <Dialog>
+                                <DialogTrigger asChild>
+                                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                                    <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="border-[#2E7D32] text-[#2E7D32] hover:bg-[#2E7D32] hover:text-white rounded-lg transition-all duration-300"
+                                    >
+                                    <Eye className="h-4 w-4 mr-1" />
+                                    Details
+                                    </Button>
+                                </motion.div>
+                                </DialogTrigger>
+                                <DialogContent className="sm:max-w-lg">
+                                <DialogHeader>
+                                    <DialogTitle className="text-xl">{application.schemeName}</DialogTitle>
+                                </DialogHeader>
+                                <motion.div
+                                    className="space-y-6 pt-4"
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                >
+                                    <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <p className="text-sm text-[#4B5563]">Application ID</p>
+                                        <p className="font-medium">{application.id}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-[#4B5563]">Status</p>
+                                        <Badge className={`${config.bgColor} ${config.color}`}>
+                                        {config.label}
+                                        </Badge>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-[#4B5563]">Applied Date</p>
+                                        <p className="font-medium">{application.appliedDate}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-[#4B5563]">Benefit</p>
+                                        <p className="font-medium text-[#2E7D32]">{application.benefit}</p>
+                                    </div>
+                                    </div>
+                                </motion.div>
+                                </DialogContent>
+                            </Dialog>
+                            <Link href={`/schemes`}>
+                                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-[#4B5563] hover:text-[#2E7D32] hover:bg-[#2E7D32]/10 rounded-lg"
+                                >
+                                    View Schemes
+                                </Button>
+                                </motion.div>
+                            </Link>
+                            </div>
                         </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </motion.div>
-              )
-            })}
-          </AnimatePresence>
+                        </CardContent>
+                    </Card>
+                    </motion.div>
+                )
+                })}
+            </AnimatePresence>
+          )}
         </motion.div>
 
         {/* Empty State */}
-        {filteredApplications.length === 0 && (
+        {!isLoading && filteredApplications.length === 0 && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}

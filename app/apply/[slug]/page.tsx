@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { PageLayout } from "@/components/kisan-sathi/page-layout"
 import { getSchemeBySlug } from "@/lib/schemes-data"
+import { useAuth } from "@/lib/auth-context"
 
 const steps = [
   { number: 1, title: "Required Documents" },
@@ -41,6 +42,7 @@ export default function ApplyPage({ params }: { params: Promise<{ slug: string }
   const { slug } = use(params)
   const router = useRouter()
   const scheme = getSchemeBySlug(slug)
+  const { user } = useAuth()
 
   const [currentStep, setCurrentStep] = useState(1)
   const [documents, setDocuments] = useState(requiredDocuments)
@@ -50,7 +52,7 @@ export default function ApplyPage({ params }: { params: Promise<{ slug: string }
   const [duplicateChecked, setDuplicateChecked] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [applicationSubmitted, setApplicationSubmitted] = useState(false)
-  const [applicationId] = useState(`KS-2026-${Math.floor(10000 + Math.random() * 90000)}`)
+  const [applicationId, setApplicationId] = useState("")
 
   if (!scheme) {
     notFound()
@@ -91,10 +93,37 @@ export default function ApplyPage({ params }: { params: Promise<{ slug: string }
   }
 
   const handleSubmit = async () => {
+    if (!user) {
+        alert("Please login to submit application")
+        return
+    }
     setIsSubmitting(true)
-    await new Promise((resolve) => setTimeout(resolve, 2000))
-    setApplicationSubmitted(true)
-    setIsSubmitting(false)
+    try {
+        const response = await fetch("http://127.0.0.1:8000/applications", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                farmer_id: user.id || 1,
+                scheme_id: parseInt(scheme.id),
+                status: "pending",
+            }),
+        })
+        if (response.ok) {
+            const data = await response.json()
+            setApplicationId(data.application_number)
+            setApplicationSubmitted(true)
+        } else {
+            console.error("Failed to submit application")
+            alert("Failed to submit application. Please try again.")
+        }
+    } catch (err) {
+        console.error(err)
+        alert("An error occurred. Please try again.")
+    } finally {
+        setIsSubmitting(false)
+    }
   }
 
   const allDocsUploaded = documents.every((doc) => doc.uploaded)

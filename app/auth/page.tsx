@@ -36,22 +36,63 @@ export default function AuthPage() {
     e.preventDefault()
     setIsLoading(true)
 
-    // Simulate login
-    setTimeout(() => {
-      login({
-        id: "1",
-        fullName: role === "admin" ? "Admin User" : "Ramesh Kumar",
-        mobile: loginMobile,
-        role: role,
+    try {
+      const response = await fetch("http://127.0.0.1:8000/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: loginMobile, password: loginPassword }),
       })
-      setIsLoading(false)
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.detail || "Login failed")
+      }
+
+      const data = await response.json()
+      let profileData = undefined
+      if (data.user.role === "farmer") {
+        try {
+          const profileRes = await fetch(`http://127.0.0.1:8000/profile/${data.user.id}`)
+          if (profileRes.ok) {
+            const p = await profileRes.json()
+            if (p.state) {
+              profileData = {
+                fullName: p.name,
+                mobile: p.phone,
+                state: p.state,
+                district: p.district,
+                landSize: p.land_size,
+                primaryCrop: p.crop_types,
+                casteCategory: p.farmer_category,
+                irrigationType: p.irrigation_type,
+                annualIncome: p.annual_income,
+                isProfileComplete: true
+              }
+            }
+          }
+        } catch (e) {
+          console.error("Failed to fetch profile", e)
+        }
+      }
+
+      login({
+        id: data.user.id.toString(),
+        fullName: data.user.name,
+        mobile: data.user.phone,
+        role: data.user.role,
+        profile: profileData
+      })
       
-      if (role === "admin") {
+      if (data.user.role === "admin") {
         router.push("/admin")
       } else {
-        router.push("/profile")
+        router.push(profileData ? "/dashboard" : "/profile")
       }
-    }, 1000)
+    } catch (error: any) {
+      alert(error.message)
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -62,17 +103,49 @@ export default function AuthPage() {
     }
     setIsLoading(true)
 
-    // Simulate registration
-    setTimeout(() => {
-      login({
-        id: "1",
-        fullName: registerName,
-        mobile: registerMobile,
-        role: "farmer",
+    try {
+      const response = await fetch("http://127.0.0.1:8000/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: registerName,
+          phone: registerMobile,
+          password: registerPassword
+        }),
       })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.detail || "Registration failed")
+      }
+
+      const data = await response.json()
+      
+      // Auto login after registration
+      const loginResponse = await fetch("http://127.0.0.1:8000/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: registerMobile, password: registerPassword }),
+      })
+      
+      if (loginResponse.ok) {
+        const loginData = await loginResponse.json()
+        login({
+          id: loginData.user.id.toString(),
+          fullName: loginData.user.name,
+          mobile: loginData.user.phone,
+          role: loginData.user.role,
+        })
+        router.push("/profile")
+      } else {
+        setActiveTab("login")
+        alert("Registration successful! Please login.")
+      }
+    } catch (error: any) {
+      alert(error.message)
+    } finally {
       setIsLoading(false)
-      router.push("/profile")
-    }, 1000)
+    }
   }
 
   return (

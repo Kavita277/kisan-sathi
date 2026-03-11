@@ -246,7 +246,7 @@ export default function DashboardPage() {
                 <div className="flex items-center gap-3 text-sm">
                   <IndianRupee className="h-4 w-4 text-[#4B5563]" />
                   <span className="text-[#4B5563]">Annual Income:</span>
-                  <span className="text-[#1F2933] font-medium">Rs {profile.annualIncome?.toLocaleString()}</span>
+                  <span className="text-[#1F2933] font-medium">Rs {profile.annualIncome?.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex items-center gap-3 text-sm">
                   <Tag className="h-4 w-4 text-[#4B5563]" />

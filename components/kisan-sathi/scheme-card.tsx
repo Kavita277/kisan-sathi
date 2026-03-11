@@ -11,9 +11,11 @@ import { motion } from "framer-motion"
 export interface Scheme {
   id: string
   slug: string
-  name: string
+  name?: string
+  title?: string
   description: string
-  type: "Central" | "State"
+  type?: "Central" | "State"
+  ministry?: string
   benefit: string
   benefitAmount?: string
   matchPercentage?: number

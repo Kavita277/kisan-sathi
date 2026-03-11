@@ -11,23 +11,38 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useEffect } from "react"
 import { PageLayout } from "@/components/kisan-sathi/page-layout"
 import { SchemeCard } from "@/components/kisan-sathi/scheme-card"
-import { schemes } from "@/lib/schemes-data"
 
 const schemeTypes = ["All", "Central", "State"]
 const crops = ["All", "Wheat", "Rice", "Cotton", "Sugarcane", "Pulses"]
 
 export default function SchemesPage() {
+  const [dbSchemes, setDbSchemes] = useState<any[]>([])
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedType, setSelectedType] = useState("All")
   const [selectedCrop, setSelectedCrop] = useState("All")
+  const [isLoading, setIsLoading] = useState(true)
 
-  const filteredSchemes = schemes.filter((scheme) => {
+  useEffect(() => {
+    fetch("http://127.0.0.1:8000/schemes")
+      .then(res => res.json())
+      .then(data => {
+        setDbSchemes(data)
+        setIsLoading(false)
+      })
+      .catch(err => {
+        console.error(err)
+        setIsLoading(false)
+      })
+  }, [])
+
+  const filteredSchemes = dbSchemes.filter((scheme) => {
     const matchesSearch =
-      scheme.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (scheme.title || scheme.name).toLowerCase().includes(searchQuery.toLowerCase()) ||
       scheme.description.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesType = selectedType === "All" || scheme.type === selectedType
+    const matchesType = selectedType === "All" || (scheme.type === selectedType || scheme.ministry === selectedType)
     return matchesSearch && matchesType
   })
 

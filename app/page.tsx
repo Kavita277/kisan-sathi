@@ -10,6 +10,8 @@ import { SchemeCard } from "@/components/kisan-sathi/scheme-card"
 import { getPopularSchemes } from "@/lib/schemes-data"
 import { motion } from "framer-motion"
 
+import { useState, useEffect } from "react"
+
 const howItWorks = [
   {
     icon: UserPlus,
@@ -57,7 +59,14 @@ const fadeInUp = {
 }
 
 export default function LandingPage() {
-  const popularSchemes = getPopularSchemes()
+  const [popularSchemes, setPopularSchemes] = useState<any[]>([])
+
+  useEffect(() => {
+    fetch("http://127.0.0.1:8000/schemes")
+      .then(res => res.json())
+      .then(data => setPopularSchemes(data.slice(0, 3)))
+      .catch(err => console.error(err))
+  }, [])
 
   return (
     <PageLayout>

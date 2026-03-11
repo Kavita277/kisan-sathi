@@ -84,34 +84,62 @@ export default function ProfilePage() {
   // Form state
   const [fullName, setFullName] = useState(user?.fullName || "")
   const [mobile, setMobile] = useState(user?.mobile || "")
-  const [state, setState] = useState("")
-  const [district, setDistrict] = useState("")
-  const [landSize, setLandSize] = useState("")
-  const [primaryCrop, setPrimaryCrop] = useState("")
-  const [irrigationType, setIrrigationType] = useState("")
-  const [annualIncome, setAnnualIncome] = useState("")
-  const [casteCategory, setCasteCategory] = useState("")
+  const [state, setState] = useState(user?.profile?.state || "")
+  const [district, setDistrict] = useState(user?.profile?.district || "")
+  const [landSize, setLandSize] = useState(user?.profile?.landSize?.toString() || "")
+  const [primaryCrop, setPrimaryCrop] = useState(user?.profile?.primaryCrop || "")
+  const [irrigationType, setIrrigationType] = useState(user?.profile?.irrigationType || "")
+  const [annualIncome, setAnnualIncome] = useState(user?.profile?.annualIncome?.toString() || "")
+  const [casteCategory, setCasteCategory] = useState(user?.profile?.casteCategory || "")
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!user) return
     setIsLoading(true)
 
-    setTimeout(() => {
+    try {
+      const response = await fetch(`http://127.0.0.1:8000/profile/${user.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: fullName,
+          phone: mobile,
+          state,
+          district,
+          land_size: parseFloat(landSize),
+          crop_types: primaryCrop,
+          farmer_category: casteCategory,
+          irrigation_type: irrigationType,
+          annual_income: parseFloat(annualIncome),
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.detail || "Failed to update profile")
+      }
+
+      const updatedFarmer = await response.json()
+      
       updateProfile({
-        fullName,
-        mobile,
-        state,
-        district,
-        landSize: parseFloat(landSize),
-        primaryCrop,
-        irrigationType,
-        annualIncome: parseFloat(annualIncome),
-        casteCategory,
+        fullName: updatedFarmer.name,
+        mobile: updatedFarmer.phone,
+        state: updatedFarmer.state,
+        district: updatedFarmer.district,
+        landSize: updatedFarmer.land_size,
+        primaryCrop: updatedFarmer.crop_types,
+        casteCategory: updatedFarmer.farmer_category,
+        irrigationType: updatedFarmer.irrigation_type,
+        annualIncome: updatedFarmer.annual_income,
         isProfileComplete: true,
       })
-      setIsLoading(false)
+      
       router.push("/dashboard")
-    }, 1000)
+    } catch (error: any) {
+      alert(error.message)
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const availableDistricts = state ? districts[state] || [] : []
