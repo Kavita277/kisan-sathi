@@ -26,10 +26,10 @@ export default function SchemesPage() {
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/schemes")
+    fetch("http://127.0.0.1:8000/api/schemes")
       .then(res => res.json())
       .then(data => {
-        setDbSchemes(data)
+        setDbSchemes(data.schemes || [])
         setIsLoading(false)
       })
       .catch(err => {
@@ -39,9 +39,11 @@ export default function SchemesPage() {
   }, [])
 
   const filteredSchemes = dbSchemes.filter((scheme) => {
+    const title = scheme.scheme_name || scheme.title || scheme.name || ""
+    const desc = scheme.eligibility || scheme.description || scheme.benefits || ""
     const matchesSearch =
-      (scheme.title || scheme.name).toLowerCase().includes(searchQuery.toLowerCase()) ||
-      scheme.description.toLowerCase().includes(searchQuery.toLowerCase())
+      title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      desc.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesType = selectedType === "All" || (scheme.type === selectedType || scheme.ministry === selectedType)
     return matchesSearch && matchesType
   })

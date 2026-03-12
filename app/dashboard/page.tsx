@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import {
   Bell,
@@ -83,8 +83,8 @@ const samplePrompts = [
 export default function DashboardPage() {
   const { user } = useAuth()
   const [aiQuestion, setAiQuestion] = useState("")
-  const recommendedSchemes = getRecommendedSchemes().slice(0, 3)
-
+  const [recommendedSchemes, setRecommendedSchemes] = useState<any[]>([])
+  
   const profile = user?.profile || {
     state: "Maharashtra",
     district: "Pune",
@@ -93,7 +93,46 @@ export default function DashboardPage() {
     irrigationType: "Canal",
     annualIncome: 200000,
     casteCategory: "General",
-  }
+    age: 35,
+    gender: "male"
+  };
+
+  useEffect(() => {
+    async function fetchRecommend() {
+      try {
+        const pf = profile as any;
+        const payload = {
+          state: pf.state || "Maharashtra",
+          land_hectares: pf.landSize || 1.5,
+          land_ownership: "owner",
+          crop_type: pf.primaryCrop || "Wheat",
+          annual_income_rs: pf.annualIncome || 150000,
+          age: pf.age || 35,
+          caste: pf.casteCategory || "General",
+          gender: pf.gender || "male",
+          irrigation_type: pf.irrigationType || "canal",
+          is_income_tax_payer: false,
+          is_government_employee: false,
+          is_pensioner_above_10k: false,
+          is_pm_kisan_beneficiary: true,
+          has_aadhaar: true,
+          has_land_records: true,
+        };
+        const res = await fetch("http://127.0.0.1:8000/api/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setRecommendedSchemes(data.results.slice(0, 3));
+        }
+      } catch (e) {
+        console.error("Failed to fetch recommended schemes", e);
+      }
+    }
+    fetchRecommend();
+  }, [user]);
 
   return (
     <PageLayout>
